@@ -1,6 +1,7 @@
 /**
  * 支持语言列表、默认翻译预设与高效提示词构建模块
  */
+const { normalizeLang, getLanguageShortLabel } = require('./i18n');
 
 // 支持的翻译语言列表（sourceOnly: true 表示仅作为源语言）
 const SUPPORTED_LANGUAGES = [
@@ -24,12 +25,66 @@ const SUPPORTED_LANGUAGES = [
 
 const TARGET_LANGUAGES = SUPPORTED_LANGUAGES.filter((item) => !item.sourceOnly);
 
-// 默认预设：自动→中、中→英、中→日
+// 默认中文预设（兼容旧版引用）
 const DEFAULT_PRESETS = [
   { id: 'preset-auto-zh', name: '自动→中', sourceLang: 'auto', targetLang: 'zh-CN' },
   { id: 'preset-zh-en', name: '中→英', sourceLang: 'zh-CN', targetLang: 'en' },
   { id: 'preset-zh-ja', name: '中→日', sourceLang: 'zh-CN', targetLang: 'ja' }
 ];
+
+// 各界面语言对应的默认预设语言对
+const DEFAULT_PRESET_PAIRS_BY_UI_LANG = {
+  en: [
+    { id: 'preset-auto-en', sourceLang: 'auto', targetLang: 'en' },
+    { id: 'preset-en-zh', sourceLang: 'en', targetLang: 'zh-CN' },
+    { id: 'preset-en-ja', sourceLang: 'en', targetLang: 'ja' }
+  ],
+  'zh-CN': [
+    { id: 'preset-auto-zh', sourceLang: 'auto', targetLang: 'zh-CN' },
+    { id: 'preset-zh-en', sourceLang: 'zh-CN', targetLang: 'en' },
+    { id: 'preset-zh-ja', sourceLang: 'zh-CN', targetLang: 'ja' }
+  ],
+  'zh-TW': [
+    { id: 'preset-auto-zh-tw', sourceLang: 'auto', targetLang: 'zh-TW' },
+    { id: 'preset-zh-tw-en', sourceLang: 'zh-TW', targetLang: 'en' },
+    { id: 'preset-zh-tw-ja', sourceLang: 'zh-TW', targetLang: 'ja' }
+  ],
+  ja: [
+    { id: 'preset-auto-ja', sourceLang: 'auto', targetLang: 'ja' },
+    { id: 'preset-ja-en', sourceLang: 'ja', targetLang: 'en' },
+    { id: 'preset-ja-zh', sourceLang: 'ja', targetLang: 'zh-CN' }
+  ],
+  ko: [
+    { id: 'preset-auto-ko', sourceLang: 'auto', targetLang: 'ko' },
+    { id: 'preset-ko-en', sourceLang: 'ko', targetLang: 'en' },
+    { id: 'preset-ko-zh', sourceLang: 'ko', targetLang: 'zh-CN' }
+  ],
+  es: [
+    { id: 'preset-auto-es', sourceLang: 'auto', targetLang: 'es' },
+    { id: 'preset-es-en', sourceLang: 'es', targetLang: 'en' },
+    { id: 'preset-es-zh', sourceLang: 'es', targetLang: 'zh-CN' }
+  ],
+  fr: [
+    { id: 'preset-auto-fr', sourceLang: 'auto', targetLang: 'fr' },
+    { id: 'preset-fr-en', sourceLang: 'fr', targetLang: 'en' },
+    { id: 'preset-fr-zh', sourceLang: 'fr', targetLang: 'zh-CN' }
+  ],
+  de: [
+    { id: 'preset-auto-de', sourceLang: 'auto', targetLang: 'de' },
+    { id: 'preset-de-en', sourceLang: 'de', targetLang: 'en' },
+    { id: 'preset-de-zh', sourceLang: 'de', targetLang: 'zh-CN' }
+  ],
+  'pt-BR': [
+    { id: 'preset-auto-pt', sourceLang: 'auto', targetLang: 'pt' },
+    { id: 'preset-pt-en', sourceLang: 'pt', targetLang: 'en' },
+    { id: 'preset-pt-zh', sourceLang: 'pt', targetLang: 'zh-CN' }
+  ],
+  ru: [
+    { id: 'preset-auto-ru', sourceLang: 'auto', targetLang: 'ru' },
+    { id: 'preset-ru-en', sourceLang: 'ru', targetLang: 'en' },
+    { id: 'preset-ru-zh', sourceLang: 'ru', targetLang: 'zh-CN' }
+  ]
+};
 
 const VALID_SOURCE_CODES = new Set(SUPPORTED_LANGUAGES.map((l) => l.code));
 const VALID_TARGET_CODES = new Set(TARGET_LANGUAGES.map((l) => l.code));
@@ -42,25 +97,40 @@ function findLanguage(code) {
 }
 
 /**
- * 根据源语言与目标语言生成默认简短预设名（如“中→英”）
+ * 根据源语言与目标语言生成默认简短预设名（如“Auto→EN”或“中→英”）
  */
-function buildDefaultPresetName(sourceLang, targetLang) {
-  const src = findLanguage(sourceLang);
-  const tgt = findLanguage(targetLang);
-  const srcShort = src ? src.shortLabel : String(sourceLang || '自动');
-  const tgtShort = tgt ? tgt.shortLabel : String(targetLang || '中');
+function buildDefaultPresetName(sourceLang, targetLang, uiLang = 'en') {
+  const normalizedUi = normalizeLang(uiLang);
+  const srcShort = getLanguageShortLabel(normalizedUi, sourceLang || 'auto');
+  const tgtShort = getLanguageShortLabel(normalizedUi, targetLang || 'en');
   return `${srcShort}→${tgtShort}`;
+}
+
+/**
+ * 根据界面语言返回对应的默认翻译预设列表（缺失或不支持时回退英文默认预设）
+ */
+function getDefaultPresets(uiLang = 'en') {
+  const normalizedUi = normalizeLang(uiLang);
+  const pairs = DEFAULT_PRESET_PAIRS_BY_UI_LANG[normalizedUi] || DEFAULT_PRESET_PAIRS_BY_UI_LANG.en;
+  return pairs.map((item) => ({
+    id: item.id,
+    name: buildDefaultPresetName(item.sourceLang, item.targetLang, normalizedUi),
+    sourceLang: item.sourceLang,
+    targetLang: item.targetLang
+  }));
 }
 
 /**
  * 校验并规范化单条预设对象
  */
-function sanitizePreset(raw, index = 0) {
+function sanitizePreset(raw, index = 0, uiLang = 'en') {
   if (!raw || typeof raw !== 'object') return null;
+  const normalizedUi = normalizeLang(uiLang);
+  const fallbackTarget = normalizedUi === 'zh-CN' ? 'zh-CN' : (normalizedUi === 'zh-TW' ? 'zh-TW' : 'en');
   const sourceLang = VALID_SOURCE_CODES.has(raw.sourceLang) ? raw.sourceLang : 'auto';
-  const targetLang = VALID_TARGET_CODES.has(raw.targetLang) ? raw.targetLang : 'zh-CN';
+  const targetLang = VALID_TARGET_CODES.has(raw.targetLang) ? raw.targetLang : fallbackTarget;
   const rawName = typeof raw.name === 'string' ? raw.name.trim() : '';
-  const name = rawName ? rawName.slice(0, 28) : buildDefaultPresetName(sourceLang, targetLang);
+  const name = rawName ? rawName.slice(0, 28) : buildDefaultPresetName(sourceLang, targetLang, normalizedUi);
   const rawId = typeof raw.id === 'string' ? raw.id.trim() : '';
   const id = rawId || `preset-${Date.now()}-${index}`;
   return { id, name, sourceLang, targetLang };
@@ -69,14 +139,15 @@ function sanitizePreset(raw, index = 0) {
 /**
  * 校验并规范化预设数组，保证至少存在一个有效预设且 ID 唯一
  */
-function sanitizePresets(list) {
+function sanitizePresets(list, uiLang = 'en') {
+  const normalizedUi = normalizeLang(uiLang);
   if (!Array.isArray(list) || list.length === 0) {
-    return DEFAULT_PRESETS.map((item) => ({ ...item }));
+    return getDefaultPresets(normalizedUi);
   }
   const seen = new Set();
   const result = [];
   for (let i = 0; i < list.length; i += 1) {
-    const item = sanitizePreset(list[i], i);
+    const item = sanitizePreset(list[i], i, normalizedUi);
     if (!item) continue;
     let uniqueId = item.id;
     while (seen.has(uniqueId)) {
@@ -85,7 +156,7 @@ function sanitizePresets(list) {
     seen.add(uniqueId);
     result.push({ ...item, id: uniqueId });
   }
-  return result.length > 0 ? result : DEFAULT_PRESETS.map((item) => ({ ...item }));
+  return result.length > 0 ? result : getDefaultPresets(normalizedUi);
 }
 
 /**
@@ -133,8 +204,10 @@ module.exports = {
   SUPPORTED_LANGUAGES,
   TARGET_LANGUAGES,
   DEFAULT_PRESETS,
+  DEFAULT_PRESET_PAIRS_BY_UI_LANG,
   findLanguage,
   buildDefaultPresetName,
+  getDefaultPresets,
   sanitizePreset,
   sanitizePresets,
   buildTranslationSystemPrompt,

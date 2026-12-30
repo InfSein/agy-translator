@@ -8,13 +8,23 @@ const os = require('os');
 const path = require('path');
 
 const {
+  SUPPORTED_LANGUAGES,
   DEFAULT_PRESETS,
+  getDefaultPresets,
   buildDefaultPresetName,
   sanitizePresets,
   buildTranslationSystemPrompt,
   pickFastestDefaultModel
 } = require('./src/languages');
-const { loadConfig, saveConfig } = require('./src/config_store');
+const {
+  SUPPORTED_UI_LANGUAGES,
+  I18N_MESSAGES,
+  LANGUAGE_LABELS,
+  LANGUAGE_SHORT_LABELS,
+  normalizeLang,
+  translate
+} = require('./src/i18n');
+const { readAppLocale, loadConfig, saveConfig } = require('./src/config_store');
 const {
   buildAsarHeaderBuffer,
   computeIntegrity,
@@ -27,7 +37,7 @@ const { compareSemver, getLocalVersion } = require('./src/updater');
 const { TranslatorBridgeService, resolveDaemonCsrfToken } = require('./src/bridge_handler');
 const { isAllowedHubUrl, extractConsoleBridgePayload } = require('./src/main_boot_hook');
 const { getClientInjectionScript } = require('./src/ui_script');
-const { CONSOLE_BRIDGE_PREFIX, ASAR_HOOK_MARKER } = require('./src/constants');
+const { CONSOLE_BRIDGE_PREFIX, ASAR_HOOK_MARKER, APP_LOCALE_KEY } = require('./src/constants');
 
 const tests = [];
 function test(name, fn) {
@@ -72,14 +82,23 @@ function readMainFromAsar(asarPath) {
 }
 
 // 1. 语言与默认预设测试
-test('默认预设包含 自动→中、中→英、中→日', () => {
+test('默认预设支持多语言生成与中文兼容列表', () => {
   assert.strictEqual(DEFAULT_PRESETS.length, 3);
   assert.deepStrictEqual(
     DEFAULT_PRESETS.map((p) => p.name),
     ['自动→中', '中→英', '中→日']
   );
-  assert.strictEqual(buildDefaultPresetName('en', 'zh-CN'), '英→中');
-  assert.strictEqual(buildDefaultPresetName('auto', 'ja'), '自动→日');
+  assert.deepStrictEqual(
+    getDefaultPresets('zh-CN').map((p) => p.name),
+    ['自动→中', '中→英', '中→日']
+  );
+  assert.deepStrictEqual(
+    getDefaultPresets('en').map((p) => p.name),
+    ['Auto→EN', 'EN→ZH', 'EN→JA']
+  );
+  assert.strictEqual(buildDefaultPresetName('en', 'zh-CN', 'zh-CN'), '英→中');
+  assert.strictEqual(buildDefaultPresetName('auto', 'ja', 'zh-CN'), '自动→日');
+  assert.strictEqual(buildDefaultPresetName('auto', 'en'), 'Auto→EN');
 });
 
 test('预设规范化处理重复 ID、非法语言与空列表', () => {
@@ -87,15 +106,96 @@ test('预设规范化处理重复 ID、非法语言与空列表', () => {
     { id: 'dup', name: '', sourceLang: 'en', targetLang: 'zh-CN' },
     { id: 'dup', name: '法译日', sourceLang: 'fr', targetLang: 'ja' },
     { id: 'bad', name: 'Bad', sourceLang: 'invalid', targetLang: 'auto' }
-  ]);
+  ], 'zh-CN');
   assert.strictEqual(cleaned.length, 3);
   assert.strictEqual(cleaned[0].name, '英→中');
   assert.notStrictEqual(cleaned[0].id, cleaned[1].id);
   assert.strictEqual(cleaned[2].sourceLang, 'auto');
   assert.strictEqual(cleaned[2].targetLang, 'zh-CN');
 
-  const fallback = sanitizePresets([]);
-  assert.strictEqual(fallback.length, 3);
+  const fallbackEn = sanitizePresets([]);
+  assert.strictEqual(fallbackEn.length, 3);
+  assert.strictEqual(fallbackEn[0].name, 'Auto→EN');
+});
+
+// 1.5 多语言国际化与 Antigravity 应用语言读取测试
+test('i18n 语言代码规范化、词条完整度与英文回退', () => {
+  assert.strictEqual(normalizeLang(null), 'en');
+  assert.strictEqual(normalizeLang(''), 'en');
+  assert.strictEqual(normalizeLang('unknown-XX'), 'en');
+  assert.strictEqual(normalizeLang('en-US'), 'en');
+  assert.strictEqual(normalizeLang('zh'), 'zh-CN');
+  assert.strictEqual(normalizeLang('zh_CN'), 'zh-CN');
+  assert.strictEqual(normalizeLang('zh-Hans'), 'zh-CN');
+  assert.strictEqual(normalizeLang('zh-TW'), 'zh-TW');
+  assert.strictEqual(normalizeLang('zh-HK'), 'zh-TW');
+  assert.strictEqual(normalizeLang('zh-Hant-TW'), 'zh-TW');
+  assert.strictEqual(normalizeLang('ja-JP'), 'ja');
+  assert.strictEqual(normalizeLang('ko-KR'), 'ko');
+  assert.strictEqual(normalizeLang('es-419'), 'es');
+  assert.strictEqual(normalizeLang('fr-FR'), 'fr');
+  assert.strictEqual(normalizeLang('de-DE'), 'de');
+  assert.strictEqual(normalizeLang('pt-PT'), 'pt-BR');
+  assert.strictEqual(normalizeLang('ru-RU'), 'ru');
+
+  const enKeys = Object.keys(I18N_MESSAGES.en);
+  const langCodes = SUPPORTED_LANGUAGES.map((l) => l.code);
+  for (const uiLang of SUPPORTED_UI_LANGUAGES) {
+    const dict = I18N_MESSAGES[uiLang.code];
+    assert.ok(dict, `缺少界面语言词典: ${uiLang.code}`);
+    for (const k of enKeys) {
+      assert.strictEqual(typeof dict[k], 'string', `${uiLang.code} 缺少词条 ${k}`);
+      assert.ok(dict[k].length > 0, `${uiLang.code} 词条 ${k} 为空`);
+    }
+    for (const code of langCodes) {
+      assert.ok(LANGUAGE_LABELS[uiLang.code][code], `${uiLang.code} 缺少语言名称 ${code}`);
+      assert.ok(LANGUAGE_SHORT_LABELS[uiLang.code][code], `${uiLang.code} 缺少语言简称 ${code}`);
+    }
+  }
+
+  assert.strictEqual(translate('en', 'charCount', { count: 12 }), '12 chars');
+  assert.strictEqual(translate('zh-CN', 'charCount', { count: 12 }), '12 字');
+  assert.strictEqual(translate('unsupported', 'sidebarBtnLabel'), 'Translate');
+});
+
+test('readAppLocale 读取 app_storage.json 并在缺失/异常/低版本时回退英文', () => {
+  const tmp = makeTempDir();
+  try {
+    // 1. 文件不存在 -> 英文
+    assert.strictEqual(readAppLocale(path.join(tmp, 'missing.json')), 'en');
+
+    // 2. 低版本客户端 app_storage.json 无 agy.locale 字段 -> 英文
+    const oldAppFile = path.join(tmp, 'old_app_storage.json');
+    fs.writeFileSync(oldAppFile, JSON.stringify({ 'agy.onboarding.welcomeModalSeen': 'true' }), 'utf8');
+    assert.strictEqual(readAppLocale(oldAppFile), 'en');
+
+    // 3. 文件损坏 -> 英文（不抛异常）
+    const brokenFile = path.join(tmp, 'broken_app_storage.json');
+    fs.writeFileSync(brokenFile, '{not valid json', 'utf8');
+    const origErr = console.error;
+    console.error = () => {};
+    try {
+      assert.strictEqual(readAppLocale(brokenFile), 'en');
+    } finally {
+      console.error = origErr;
+    }
+
+    // 4. 正常读取并规范化
+    const zhFile = path.join(tmp, 'zh_app_storage.json');
+    fs.writeFileSync(zhFile, JSON.stringify({ [APP_LOCALE_KEY]: 'zh-CN' }), 'utf8');
+    assert.strictEqual(readAppLocale(zhFile), 'zh-CN');
+
+    const jaFile = path.join(tmp, 'ja_app_storage.json');
+    fs.writeFileSync(jaFile, JSON.stringify({ [APP_LOCALE_KEY]: 'ja-JP' }), 'utf8');
+    assert.strictEqual(readAppLocale(jaFile), 'ja');
+
+    // 5. 不支持的语言值 -> 英文
+    const unknownFile = path.join(tmp, 'unknown_app_storage.json');
+    fs.writeFileSync(unknownFile, JSON.stringify({ [APP_LOCALE_KEY]: 'tlh-KL' }), 'utf8');
+    assert.strictEqual(readAppLocale(unknownFile), 'en');
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
 });
 
 test('翻译提示词构建与高速模型优选', () => {
@@ -200,7 +300,10 @@ test('ASAR 启动挂钩与 zh-cn-ui 和 account-manager 完整共存与无损卸
 
 // 4. 更新版本号比对测试
 test('语义化版本号读取与比对正确', () => {
-  assert.strictEqual(getLocalVersion(__dirname), '1.0.0');
+  const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8'));
+  const pluginMeta = JSON.parse(fs.readFileSync(path.join(__dirname, 'plugin.json'), 'utf8'));
+  assert.strictEqual(pkg.version, pluginMeta.version);
+  assert.strictEqual(getLocalVersion(__dirname), pkg.version);
   assert.strictEqual(compareSemver('1.0.1', '1.0.0'), 1);
   assert.strictEqual(compareSemver('1.2.0', '1.1.9'), 1);
   assert.strictEqual(compareSemver('1.0.0', '1.0.0'), 0);
@@ -227,13 +330,31 @@ test('主进程 URL 过滤与 console-message 协议解析', () => {
 });
 
 // 6. Bridge 服务读写与回调测试
-test('TranslatorBridgeService 正确处理 get_state 与 save_config', async () => {
+test('TranslatorBridgeService 正确处理 get_state、appLocale 与 save_config', async () => {
   const tmp = makeTempDir();
   const cfgFile = path.join(tmp, 'translator-config.json');
+  const appStorageFile = path.join(tmp, 'app_storage.json');
   try {
+    // 无 app_storage.json 时默认回退英文
+    const bridgeFallback = new TranslatorBridgeService({
+      pluginRoot: __dirname,
+      configFile: cfgFile,
+      appStorageFile,
+      logger: () => {}
+    });
+    const fallbackResponses = [];
+    await bridgeFallback.handleBridgeCall(JSON.stringify({ id: 1, action: 'get_state' }), {
+      sendCallback: async (id, payload) => { fallbackResponses.push({ id, data: JSON.parse(payload) }); }
+    });
+    assert.strictEqual(fallbackResponses[0].data.appLocale, 'en');
+    assert.strictEqual(fallbackResponses[0].data.config.presets[0].name, 'Auto→EN');
+
+    // 写入客户端语言设置后自动识别
+    fs.writeFileSync(appStorageFile, JSON.stringify({ [APP_LOCALE_KEY]: 'zh-CN' }), 'utf8');
     const bridge = new TranslatorBridgeService({
       pluginRoot: __dirname,
       configFile: cfgFile,
+      appStorageFile,
       logger: () => {}
     });
 
@@ -244,6 +365,7 @@ test('TranslatorBridgeService 正确处理 get_state 与 save_config', async () 
 
     await bridge.handleBridgeCall(JSON.stringify({ id: 1, action: 'get_state' }), { sendCallback });
     assert.strictEqual(responses[0].id, 1);
+    assert.strictEqual(responses[0].data.appLocale, 'zh-CN');
     assert.strictEqual(responses[0].data.config.presets.length, 3);
 
     await bridge.handleBridgeCall(JSON.stringify({
@@ -288,18 +410,28 @@ test('resolveDaemonCsrfToken 按端口精确匹配与回退解析', () => {
 });
 
 // 7. 前端注入脚本编译语法校验
-test('前端注入脚本可无错编译且包含核心入口标识', () => {
-  const code = getClientInjectionScript({
-    config: loadConfig(path.join(os.tmpdir(), 'non-existent-translator-cfg.json'))
+test('前端注入脚本可无错编译且包含多语言与核心入口标识', () => {
+  const codeEn = getClientInjectionScript({
+    lang: 'en',
+    config: loadConfig(path.join(os.tmpdir(), 'non-existent-translator-cfg.json'), 'en')
   });
-  assert.ok(typeof code === 'string' && code.length > 5000);
-  assert.doesNotThrow(() => new Function(code));
-  assert.ok(code.includes('new-conversation-button'));
-  assert.ok(code.includes('StreamModelResponse'));
-  assert.ok(code.includes('GetCascadeModelConfigData'));
-  assert.ok(code.includes('自动→中'));
-  assert.ok(code.includes('中→英'));
-  assert.ok(code.includes('中→日'));
+  assert.ok(typeof codeEn === 'string' && codeEn.length > 5000);
+  assert.doesNotThrow(() => new Function(codeEn));
+  assert.ok(codeEn.includes('new-conversation-button'));
+  assert.ok(codeEn.includes('StreamModelResponse'));
+  assert.ok(codeEn.includes('GetCascadeModelConfigData'));
+  assert.ok(codeEn.includes(APP_LOCALE_KEY));
+  assert.ok(codeEn.includes('nativeStorage'));
+  assert.ok(codeEn.includes('"initialLang":"en"'));
+  assert.ok(codeEn.includes('Auto→EN'));
+
+  const codeZh = getClientInjectionScript({
+    lang: 'zh-CN',
+    config: loadConfig(path.join(os.tmpdir(), 'non-existent-translator-cfg.json'), 'zh-CN')
+  });
+  assert.doesNotThrow(() => new Function(codeZh));
+  assert.ok(codeZh.includes('"initialLang":"zh-CN"'));
+  assert.ok(codeZh.includes('自动→中'));
 });
 
 (async () => {

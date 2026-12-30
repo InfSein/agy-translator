@@ -7,9 +7,10 @@
 - `hooks.json`：注册 `SessionStart` 生命周期钩子，客户端更新后自动检测修复启动挂钩。
 - `sidecars/manager/sidecar.json` / `sidecars/manager/main.mjs`：后台伴随进程，负责启动挂钩自检修复及 CDP 兼容通道。
 - `scripts/session_hook.js`：会话启动时的挂钩自愈与 CDP 热注入触发脚本。
-- `src/constants.js`：集中管理路径、仓库元数据、ASAR 挂钩标记、Bridge 前缀与前端选择器常量。
-- `src/languages.js`：维护支持语言列表、默认预设（`自动→中`、`中→英`、`中→日`）、预设校验规范化、极简翻译提示词构建与默认高速模型挑选策略。
-- `src/config_store.js`：原子读写用户持久化配置（选定模型、预设列表、激活预设、自动翻译开关与忽略更新版本），保存于 `~/.gemini/antigravity/translator-config.json`。
+- `src/constants.js`：集中管理路径、仓库元数据、应用状态存储（`app_storage.json` / `agy.locale`）、ASAR 挂钩标记、Bridge 前缀与前端选择器常量。
+- `src/i18n.js`：集中管理 10 种界面语言（英文、简繁中文、日、韩、西、法、德、葡、俄）的 UI 词条、语言展示名及简称映射，提供 BCP-47 规范化与英文回退。
+- `src/languages.js`：维护支持语言列表、按界面语言生成的默认预设、预设校验规范化、极简翻译提示词构建与默认高速模型挑选策略。
+- `src/config_store.js`：原子读写用户持久化配置（保存于 `~/.gemini/antigravity/translator-config.json`），并直接读取 Antigravity `app_storage.json` 中的 `agy.locale`（读取失败或低版本无此设置时默认回退英文）。
 - `src/http_client.js`：零依赖代理自适应 HTTP/HTTPS 客户端（支持环境变量代理、Windows 注册表代理与 CONNECT 隧道）。
 - `src/updater.js`：负责静默版本检查（语义化版本比对）以及基于 Git / GitHub Zip 的一键更新与 CLI `--apply` 更新。
 - `src/boot_hook_installer.js`：无损向 Antigravity `resources/app.asar` 写入/剥离独立标记行，支持与 `zh-cn-ui`、`antigravity-account-manager` 共存及退出后自动补写。
@@ -38,7 +39,8 @@ flowchart TD
         BRIDGE["公共通信桥接 (src/bridge_handler.js)"]
         UIS["前端注入脚本 (src/ui_script.js)"]
         LANG["语言与预设工具 (src/languages.js)"]
-        CFG["配置持久化 (src/config_store.js)"]
+        I18N["多语言国际化 (src/i18n.js)"]
+        CFG["配置与应用语言读取 (src/config_store.js)"]
         UPD["静默检查与更新 (src/updater.js)"]
         HTTP["代理 HTTP 客户端 (src/http_client.js)"]
     end
@@ -53,6 +55,9 @@ flowchart TD
     BRIDGE --> CFG
     BRIDGE --> UPD
     UIS --> LANG
+    UIS --> I18N
+    LANG --> I18N
+    CFG --> I18N
     UI -- "GetCascadeModelConfigData / StreamModelResponse" --> LS
     UI -- "Bridge (保存配置 / 检查更新)" --> BRIDGE
     UPD --> HTTP
@@ -69,3 +74,5 @@ flowchart TD
    - 原因：Antigravity `2.33.0+` 默认关闭远程调试端口。本插件使用独立标记 `/*__AGY_TRANSLATOR_BOOT_HOOK__*/` 并追加在所有已有 `/*__AGY_*_BOOT_HOOK__*/` 行之后，卸载时仅剥离自身行，保证与 `zh-cn-ui`、`antigravity-account-manager` 互不覆盖。
 4. **零外部 npm 依赖**：
    - 原因：完全使用 Node.js 22 内置能力与浏览器原生 Fetch Streams API，保证 Agent 克隆后一步 `node install.js` 即可完成部署。
+5. **直接跟随 Antigravity 客户端显示语言（默认回退英文）**：
+   - 原因：后端启动注入与 `get_state` 直接读取 Antigravity `app_storage.json` 中的 `agy.locale`，渲染进程同时通过 `window.nativeStorage.getItems()` 与 `onChanged` 实时同步语言切换，无需重启。当客户端版本过低没有该设置或读取异常时，统一回退英文界面。

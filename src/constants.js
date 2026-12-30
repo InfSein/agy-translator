@@ -20,11 +20,18 @@ const PLUGIN_INSTALL_DIR = path.join(HOME_DIR, '.gemini', 'config', 'plugins', '
 // 仓库元数据（用于静默检查更新与一键更新）
 const REPO_OWNER = 'InfSein';
 const REPO_NAME = 'agy-translator';
-const REPO_BRANCH = 'main';
+const REPO_BRANCH = 'master';
 const REPO_URL = `https://github.com/${REPO_OWNER}/${REPO_NAME}`;
 
-// Antigravity 客户端路径与调试端口文件
-const DEVTOOLS_PORT_FILE = path.join(APPDATA_DIR, 'Antigravity', 'DevToolsActivePort');
+// Antigravity 客户端路径、应用状态存储与调试端口文件
+const AGY_USER_DATA_DIR = process.platform === 'darwin'
+  ? path.join(HOME_DIR, 'Library', 'Application Support', 'Antigravity')
+  : process.platform === 'linux'
+    ? path.join(process.env.XDG_CONFIG_HOME || path.join(HOME_DIR, '.config'), 'Antigravity')
+    : path.join(APPDATA_DIR, 'Antigravity');
+const DEVTOOLS_PORT_FILE = path.join(AGY_USER_DATA_DIR, 'DevToolsActivePort');
+const APP_STORAGE_FILE = path.join(AGY_USER_DATA_DIR, 'app_storage.json');
+const APP_LOCALE_KEY = 'agy.locale';
 const AGY_PROGRAM_DIR = path.join(LOCALAPPDATA_DIR, 'Programs', 'antigravity');
 const DEFAULT_ASAR_PATH = path.join(AGY_PROGRAM_DIR, 'resources', 'app.asar');
 
@@ -55,7 +62,10 @@ module.exports = {
   REPO_NAME,
   REPO_BRANCH,
   REPO_URL,
+  AGY_USER_DATA_DIR,
   DEVTOOLS_PORT_FILE,
+  APP_STORAGE_FILE,
+  APP_LOCALE_KEY,
   AGY_PROGRAM_DIR,
   DEFAULT_ASAR_PATH,
   ASAR_HOOK_MARKER,

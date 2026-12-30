@@ -9,7 +9,7 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const { execSync, spawn } = require('child_process');
-const { loadConfig, saveConfig } = require('./src/config_store');
+const { readAppLocale, loadConfig, saveConfig } = require('./src/config_store');
 const { CdpInjector } = require('./src/cdp_injector');
 const { DAEMON_PID_FILE, PLUGIN_INSTALL_DIR } = require('./src/constants');
 const {
@@ -91,8 +91,9 @@ async function install() {
   copyRecursive(SOURCE_DIR, TARGET_DIR);
   console.log('✓ 插件文件已同步至插件目录');
 
-  // 3. 确保默认配置文件就绪（保留用户已有配置与预设）
-  const cfg = saveConfig(loadConfig());
+  // 3. 确保默认配置文件就绪（保留用户已有配置与预设；首次安装时按客户端语言生成默认预设）
+  const appLocale = readAppLocale();
+  const cfg = saveConfig(loadConfig(undefined, appLocale), undefined, appLocale);
   console.log(`✓ 配置已就绪，当前预设数量: ${cfg.presets.length}`);
 
   // 4. 安装 Electron 主进程启动挂钩

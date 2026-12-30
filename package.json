@@ -1,12 +1,12 @@
 {
   "name": "agy-translator",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Antigravity 2.0 桌面端快捷翻译插件：直接调用内置模型流式翻译，支持模型记忆与自定义语言预设",
   "main": "sidecars/manager/main.mjs",
   "scripts": {
     "install-plugin": "node install.js",
     "uninstall-plugin": "node uninstall.js",
-    "test": "node --check src/constants.js src/languages.js src/config_store.js src/http_client.js src/updater.js src/boot_hook_installer.js src/bridge_handler.js src/main_boot_hook.js src/cdp_injector.js src/ui_script.js install.js uninstall.js scripts/session_hook.js && node test_suite.js"
+    "test": "node --check src/constants.js src/i18n.js src/languages.js src/config_store.js src/http_client.js src/updater.js src/boot_hook_installer.js src/bridge_handler.js src/main_boot_hook.js src/cdp_injector.js src/ui_script.js install.js uninstall.js scripts/session_hook.js && node test_suite.js"
   },
   "keywords": [
     "antigravity",

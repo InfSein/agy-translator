@@ -2,7 +2,7 @@
   "name": "agy-translator",
   "displayName": "Antigravity 翻译助手 (Translator)",
   "description": "在 Antigravity 侧边栏“新建对话”下方新增快捷翻译入口，直接调用 Antigravity 内置模型实现极速流式翻译，支持模型选择记忆与自定义多语言预设。",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
     "安装并启用 Antigravity 翻译插件",

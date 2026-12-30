@@ -10,7 +10,7 @@ const {
   PLUGIN_INSTALL_DIR,
   REPO_URL
 } = require('./constants');
-const { loadConfig, saveConfig } = require('./config_store');
+const { readAppLocale, loadConfig, saveConfig } = require('./config_store');
 const { checkForUpdates, performUpdate, getLocalVersion } = require('./updater');
 const { getClientInjectionScript } = require('./ui_script');
 
@@ -103,6 +103,7 @@ class TranslatorBridgeService {
     this.logTag = options.logTag || 'TranslatorBridge';
     this.pluginRoot = options.pluginRoot || path.resolve(__dirname, '..');
     this.configFile = options.configFile;
+    this.appStorageFile = options.appStorageFile;
     this.logger = typeof options.logger === 'function'
       ? options.logger
       : (msg) => {
@@ -129,10 +130,16 @@ class TranslatorBridgeService {
     return { ...this.updateState };
   }
 
+  getAppLocale() {
+    return readAppLocale(this.appStorageFile);
+  }
+
   getInjectionCode(extraPrefix = '', options = {}) {
-    const config = loadConfig(this.configFile);
+    const appLocale = this.getAppLocale();
+    const config = loadConfig(this.configFile, appLocale);
     const csrfToken = resolveDaemonCsrfToken(options && options.port);
     const uiCode = getClientInjectionScript({
+      lang: appLocale,
       config,
       updateInfo: this.getPublicUpdateState(),
       csrfToken
@@ -208,10 +215,12 @@ class TranslatorBridgeService {
     try {
       switch (action) {
         case 'get_state': {
-          const config = loadConfig(this.configFile);
+          const appLocale = this.getAppLocale();
+          const config = loadConfig(this.configFile, appLocale);
           const csrfToken = resolveDaemonCsrfToken(payload && payload.port);
           result = {
             config,
+            appLocale,
             csrfToken,
             updateInfo: this.getPublicUpdateState()
           };
@@ -237,7 +246,7 @@ class TranslatorBridgeService {
           if (payload && typeof payload.autoTranslate === 'boolean') {
             patch.autoTranslate = payload.autoTranslate;
           }
-          const updatedCfg = saveConfig(patch, this.configFile);
+          const updatedCfg = saveConfig(patch, this.configFile, this.getAppLocale());
           if (typeof onConfigUpdated === 'function') {
             await onConfigUpdated(updatedCfg);
           }
@@ -267,7 +276,7 @@ class TranslatorBridgeService {
           const ver = (payload && typeof payload.version === 'string')
             ? payload.version
             : this.updateState.latestVersion;
-          const updatedCfg = saveConfig({ dismissedUpdateVersion: ver || '' }, this.configFile);
+          const updatedCfg = saveConfig({ dismissedUpdateVersion: ver || '' }, this.configFile, this.getAppLocale());
           this.updateState.isDismissed = true;
           if (typeof onConfigUpdated === 'function') {
             await onConfigUpdated(updatedCfg);

@@ -11,7 +11,8 @@ Fast, native-style translation right inside Antigravity APP — powered directly
 - **Native Sidebar Entry**: Adds a **Translate** (`翻译`) button directly below **New Conversation** in the left sidebar.
 - **Direct Antigravity Model Streaming**: Streams translations directly through Antigravity's own `StreamModelResponse` API — no external API keys, no extra conversations cluttering your sidebar, and 0ms instant hits for cached translations.
 - **Remembered Model Picker**: Choose any model available in your Antigravity account; your selection is saved automatically across restarts (defaults to the fastest Low-tier model).
-- **Flexible Language Presets**: Ships with `自动→中`, `中→英`, `中→日` presets out of the box. Switch with one click, or add, edit, reorder, and delete presets freely.
+- **Flexible Language Presets**: Ships with locale-aware default presets out of the box. Switch with one click, or add, edit, reorder, and delete presets freely.
+- **Native Multi-Language UI (i18n)**: Automatically follows your Antigravity APP display language (`agy.locale`) in real time across 10 languages, falling back to English on older versions or if unreadable.
 - **Built-in Updater**: Silently checks for updates on startup and supports one-click in-app updates.
 
 ## How To Use
